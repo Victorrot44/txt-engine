@@ -1,6 +1,8 @@
-package main.java.com.victorrot44.txt.engine.annotation;
+package com.victorrot44.txt.engine.annotation;
 
-import main.java.com.victorrot44.txt.engine.model.TxtEncoding;
+import com.victorrot44.txt.engine.model.TxtEncoding;
+import com.victorrot44.txt.engine.model.TxtLineSeparator;
+
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -10,8 +12,8 @@ import java.lang.annotation.Target;
 /**
  * Anotación utilizada para definir la configuración general de generación de archivos TXT.
  * 
- * <p>Esta anotación debe de aplicarse a nivel de clase o {@code record} para establecer 
- * configuraciones globales del exportador TXT.</p>
+ * <p>Esta anotación debe aplicarse a nivel de clase o {@code record} para establecer la configuración global utilizada
+ * dureante la generación del archivo TXT.</p>
  * 
  * <p>La configuración definida en esta anotación aplica para todas las columnas exportadas 
  * de la entidad.</p>
@@ -19,12 +21,36 @@ import java.lang.annotation.Target;
  * <h2>Características soportadas</h2>
  * 
  * <ul>
- *  <li>Definición del separador de columnas.</li>
- *  <li>Habilita o deshabilita los encabezados.</li>
+ *  <li>Separador de columnas.</li>
+ *  <li>Inclusión de encabezados.</li>
+ *  <li>Codificación del archivo.</li>
+ *  <li>Separador de líneas.</li>
  * </ul>
+ *
+ * <p>Esta anotación es opcional.<br/>
+ * Cuando no se encuentra presente, el exportador utilizará la configuración predeterminada de la libreria.</p>
+ *
+ * <pre>{@code
+ *  @TxtConfig(
+ *      separator='|',
+ *      showHeader=true,
+ *      encoding=TxtEncoding.UTF_8,
+ *      lineSeparator=TxtLineSeparator.SYSTEM
+ *  )
+ *  public record Customer(
+ *      @TxtColumn(order = 1)
+ *      String id,
+ *      @TxtColumn(order = 2)
+ *      String name
+ *  ) {}
+ *  }</pre>
  * 
  * @author vrodriguezr
  * @version 1.0.0
+ * @see com.victorrot44.txt.engine.annotation.TxtColumn
+ * @see com.victorrot44.txt.engine.TxtWriter
+ * @see com.victorrot44.txt.engine.model.TxtEncoding
+ * @see com.victorrot44.txt.engine.model.TxtLineSeparator
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
@@ -54,20 +80,16 @@ public @interface TxtConfig {
      * 
      * <p>El valor por defecto es {@link TxtEncoding#UTF_8}</p>
      * 
-     * @return 
+     * @return la codificación de caracteres.
      */
     TxtEncoding encoding() default TxtEncoding.UTF_8;
     /**
-     * Define el nombre del archivo de TXT.
-     * 
-     * @return 
-     */
-    String filename() default "";
-    /**
      * Define el salto de linea.
-     * 
-     * @return 
+     *
+     * <p>El valor por defecto es {@link TxtLineSeparator#SYSTEM}.</p>
+     *
+     * @return el salto de linea.
      */
-    String lineSeparator() default "\n";
+    TxtLineSeparator lineSeparator() default TxtLineSeparator.SYSTEM;
     
 }

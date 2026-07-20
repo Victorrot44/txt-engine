@@ -1,7 +1,7 @@
-package main.java.com.victorrot44.txt.engine.annotation;
+package com.victorrot44.txt.engine.annotation;
 
-import main.java.com.victorrot44.txt.engine.formatter.DefaultTxtFormatter;
-import main.java.com.victorrot44.txt.engine.formatter.TxtValueFormatter;
+import com.victorrot44.txt.engine.formatter.DefaultTxtFormatter;
+import com.victorrot44.txt.engine.formatter.TxtValueFormatter;
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -25,8 +25,31 @@ import java.lang.annotation.Target;
  *  <li>Ignorar campos durante la exportación</li>
  * </ul>
  * 
+ * <pre>{@code
+ * public record Customer(
+ *
+ *     @TxtColumn(
+ *         title = "Id",
+ *         order = 1
+ *     )
+ *     Long id,
+ *
+ *     @TxtColumn(
+ *         title = "Birth Date",
+ *         order = 2,
+ *         format = "yyyy-MM-dd"
+ *     )
+ *     LocalDate birthDate
+ *
+ * ) {}
+ * }</pre>
+ * 
  * @author vrodriguezr
  * @version 1.0.0
+ * @see com.victorrot44.txt.engine.TxtWriter
+ * @see com.victorrot44.txt.engine.annotation.TxtConfig
+ * @see com.victorrot44.txt.engine.formatter.DefaultTxtFormatter
+ * @see com.victorrot44.txt.engine.formatter.TxtValueFormatter
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
@@ -38,28 +61,34 @@ public @interface TxtColumn {
     
     /**
      * Define el título de la columna que aparecerá en el encabezado del archivo TXT.
+     * <p>Cuando se deja vacío, se utilizá el nombre del atributo.</p>
      * @return título de la columna
      */
     String title() default "";
     /**
      * Define el orden de aparición de la columna dentro del archivo TXT.
+     * <p>Los valores deben ser únicos dentro de la clase.</p>
      * @return posición de la columna
      */
     int order() default Integer.MAX_VALUE;
     /**
      * Define el patrón de formato utilizado durante la exportación.
+     * <p>Para tipos de fecha se utilizan patrones compatibles con 
+     * {@link java.time.format.DateTimeFormatter}. Para tipos numéricos, 
+     * el patrón dependerá del {@link TxtValueFormatter} utilizado.</p>
      * @return patrón de formato
      */
     String format() default "";
     /**
      * Define el valor por defecto que será utilizado cuando el valor original sea {@code null}.
+     * <p>Este valor únicamente se utiliza cuando el valor original es {@code null}.</p>
      * @return valor por defecto
      */
     String defaultValue() default "";
     /**
-     * Define el formateador encargado de transformar el valor antes de exportarlo ar archivo TXT.
-     * <p>Si no se especifica uno personalizado, se utilizará {@link DefaultTxtFormatter}.</p>
-     * @return Clase formteadora.
+     * Define la clase encargada de convertir el valor antes de escribirlo.
+     * <p>Si no se especifica una clase personalizada, se utilizará {@link DefaultTxtFormatter}.</p>
+     * @return Clase formateadora.
      */
     Class<? extends TxtValueFormatter> formatter() default DefaultTxtFormatter.class;
     

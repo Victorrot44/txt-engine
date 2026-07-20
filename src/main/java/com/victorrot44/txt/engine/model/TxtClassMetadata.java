@@ -1,5 +1,6 @@
-package main.java.com.victorrot44.txt.engine.model;
+package com.victorrot44.txt.engine.model;
 
+import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
 import java.nio.charset.Charset;
 import java.util.List;
 
@@ -13,7 +14,6 @@ import java.util.List;
  * @param separator  El carácter utilizado como delimitador para separar los campos en cada línea (ej. {@code ','}, {@code ';'}, {@code '\t'}).
  * @param showHeader Indica si el archivo de texto debe incluir o procesar una primera línea con los títulos de las columnas.
  * @param charset    La codificación de caracteres {@link Charset} utilizada para leer o escribir el archivo (ej. UTF-8, ISO-8859-1).
- * @param filename   El nombre por defecto o patrón del archivo físico en el disco.
  * @param fields     La lista ordenada de metadatos de los campos {@link TxtFieldMetadata} que componen la estructura del archivo.
  * 
  * @author vrodriguezr
@@ -21,12 +21,49 @@ import java.util.List;
  * @see TxtFieldMetadata
  */
 public record TxtClassMetadata(
-        char separator,                 //
-        boolean showHeader,             //
-        Charset charsert,               //
-        String filename,                //
-        String lineSeparator,           //
-        List<TxtFieldMetadata> fields   //
+        char separator,
+        boolean showHeader,
+        Charset charset,
+        String lineSeparator,
+        List<TxtFieldMetadata> fields
 ) {
     
+    private static final String KEY_FIELD = "field";
+    
+    public TxtClassMetadata {
+        if (charset == null) {
+            throw TxtExceptionFactory.config()
+                    .message("charset cannot be null.")
+                    .detail(KEY_FIELD, "charset")
+                    .build();
+        }
+        if (lineSeparator == null) {
+            throw TxtExceptionFactory.config()
+                    .message("lineSeparator cannot be null.")
+                    .detail(KEY_FIELD, "lineSeparator")
+                    .build();
+        }
+        if (fields == null) {
+            throw TxtExceptionFactory.config()
+                    .message("fields cannot be null")
+                    .detail(KEY_FIELD, fields)
+                    .build();
+        }
+        fields = List.copyOf(fields);
+        if (fields().isEmpty()) {
+            throw TxtExceptionFactory.config()
+                    .message("At least one @TxtColumn is required")
+                    .detail(KEY_FIELD, "fields")
+                    .build();
+        }
+    }
+
+    public int columns() {
+        return fields().size();
+    }
+
+    public boolean hasHeader() {
+        return showHeader;
+    }
+
 }

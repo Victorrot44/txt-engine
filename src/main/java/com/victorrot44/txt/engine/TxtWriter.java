@@ -1,9 +1,10 @@
-package main.java.com.victorrot44.txt.engine;
+package com.victorrot44.txt.engine;
 
-import main.java.com.victorrot44.txt.engine.annotation.TxtConfig;
-import main.java.com.victorrot44.txt.engine.exception.TxtExceptionFactory;
-import main.java.com.victorrot44.txt.engine.model.TxtWriteResult;
-import main.java.com.victorrot44.txt.engine.model.TxtWriterOptions;
+import com.victorrot44.txt.engine.annotation.TxtConfig;
+import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
+import com.victorrot44.txt.engine.model.TxtWriteMode;
+import com.victorrot44.txt.engine.model.TxtWriteResult;
+import com.victorrot44.txt.engine.model.TxtWriterOptions;
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -14,7 +15,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
@@ -73,7 +73,11 @@ public class TxtWriter {
             long bytes = Files.size(path);
             return new TxtWriteResult(rows,bytes,Duration.between(start, end),path);
         } catch (IOException ex) {
-            throw TxtExceptionFactory.writerError(resolverFilename(config, path), rows, ex);
+            throw TxtExceptionFactory.io()
+                    .message(resolverFilename(config, path))
+                    .detail("rows", rows)
+                    .cause(ex)
+                    .build();
         }
     }
 
@@ -113,8 +117,10 @@ public class TxtWriter {
 
         long rows = 0;
         Instant start = Instant.now();
-        
-        try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, resolveCharset(config)),options.bufferSize())) {
+        Integer bufferSize = Integer.valueOf(String.valueOf(options.bufferSize()));
+        try (BufferedWriter writer = new BufferedWriter(
+                new OutputStreamWriter(outputStream, resolveCharset(config)), bufferSize)
+                ) {
             if (canWriteHeader(config)) {
                 writer.write(TxtHelper.getHeader(clazz));
                 writer.write(resolveLineSeparator(config));
@@ -129,7 +135,11 @@ public class TxtWriter {
             Instant end = Instant.now();
             return new TxtWriteResult(rows, -1, Duration.between(start, end), null);
         } catch (IOException ex) {
-            throw TxtExceptionFactory.writerError(resolverFilename(config, null), rows, ex);
+            throw TxtExceptionFactory.io()
+                    .message(resolverFilename(config, null))
+                    .detail("rows", rows)
+                    .cause(ex)
+                    .build();
         }
     }
 
@@ -184,7 +194,7 @@ public class TxtWriter {
         if (!options.writeHeader()) {
             return false;
         }
-        if (!options.append()) {
+        if (options.writeMode() == TxtWriteMode.APPEND) {
             return true;
         }
         return Files.notExists(path) || Files.size(path) == 0;
@@ -193,15 +203,11 @@ public class TxtWriter {
     private String resolveLineSeparator(TxtConfig config) {
         if (config == null)
             return System.lineSeparator();
-        return config.lineSeparator();
+        return config.lineSeparator().value();
     }
     
     private String resolverFilename(TxtConfig config, Path path) {
-        if (path != null) 
-            return path.getFileName().toString();
-        if (config == null) 
-            return "unknown.txt";
-        return config.filename().isBlank() ? "unknown.txt" : config.filename();
+        return (path != null) ? path.getFileName().toString() :  "unknown.txt";
     }
 
     /**
@@ -218,18 +224,7 @@ public class TxtWriter {
      * Resuelve opciones de apertura.
      */
     private OpenOption[] resolveOpenOptions(TxtWriterOptions options) {
-        if (options.append()) {
-            return new OpenOption[]{
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.WRITE,
-                    StandardOpenOption.APPEND
-            };
-        }
-        return new OpenOption[]{
-                StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE,
-                StandardOpenOption.TRUNCATE_EXISTING
-        };
+        return options.writeMode().options();
     }
     
     private boolean canWriteHeader(TxtConfig config) {

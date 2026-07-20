@@ -1,4 +1,4 @@
-package main.java.com.victorrot44.txt.engine.model;
+package com.victorrot44.txt.engine.model;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;

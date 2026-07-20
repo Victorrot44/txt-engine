@@ -1,47 +1,109 @@
-package main.java.com.victorrot44.txt.engine.model;
+package com.victorrot44.txt.engine.model;
 
-import main.java.com.victorrot44.txt.engine.annotation.TxtColumn;
-import main.java.com.victorrot44.txt.engine.exception.TxtExceptionFactory;
-import main.java.com.victorrot44.txt.engine.formatter.TxtValueFormatter;
+import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
+import com.victorrot44.txt.engine.formatter.TxtValueFormatter;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 /**
- * Almacena los metadatos en un campo para el procesamiento de archivos de texto.
- * 
- * <p>Esta clase agrupa la información de reflexión, anotaciones y formateadores 
- * necesarios pra mapear de forma bidireccional los atributos de un objecto con 
- * columnas en un archivo plano.</p>
- * 
- * @param field      El objeto {@link Field} de reflexión que representa el atributo de la clase.
- * @param accessor   El método de acceso (getter) utilizado para obtener el valor del campo de forma segura.
- * @param header     El nombre de la cabecera o título asociado a la columna en el archivo TXT.
- * @param annotation La anotación {@link TxtColumn} que contiene las reglas de configuración y mapeo del campo.
- * @param formatter  El formateador {@link TxtValueFormatter} encargado de transformar el tipo de dato de Java a texto y viceversa.
+ * Almacena los metadatos necesarios para exportar un atributo a un archivo TXT.
+ *
+ * <p>Esta clase encapsula toda la información resuelta durante el análisis
+ * de la clase, evitando consultar nuevamente las anotaciones o utilizar
+ * reflexión adicional durante la escritura.</p>
+ *
+ * @param fieldName nombre del atributo.
+ * @param header encabezado de la columna.
+ * @param order orden de exportación.
+ * @param pattern patrón de formato.
+ * @param defaultValue valor utilizado cuando el atributo es {@code null}.
+ * @param field campo de reflexión.
+ * @param accessor método de acceso.
+ * @param formatter formateador encargado de convertir el valor.
  * 
  * @author vrodriguezr
  * @version 1.0.0 (2026-05-14)
  */
 public record TxtFieldMetadata(
-        String fieldName,           //
-        String header,              //
-        int order,                  //
-        String pattern,             //
-        String defaultValue,        //
-        Field field,                //
-        Method accessor,            //
-        TxtValueFormatter formatter //
+        String fieldName,
+        String header,
+        int order,
+        String pattern,
+        String defaultValue,
+        Field field,
+        Method accessor,
+        TxtValueFormatter formatter
 ) {
+    private static final String KEY_FIELD = "field";
+    
+    public TxtFieldMetadata {
+        if (fieldName == null) {
+            throw TxtExceptionFactory.config()
+                    .message("fieldName cannot be null.")
+                    .detail(KEY_FIELD, "fieldName")
+                    .build();
+        }
+        if (header == null) {
+            throw TxtExceptionFactory.config()
+                    .message("header cannot be null.")
+                    .detail(KEY_FIELD, "header")
+                    .build();
+        }
+        if (pattern == null) {
+            throw TxtExceptionFactory.config()
+                    .message("pattern cannot be null.")
+                    .detail(KEY_FIELD, "pattern")
+                    .build();
+        }
+        if (defaultValue == null) {
+            throw TxtExceptionFactory.config()
+                    .message("defaultValue cannot be null")
+                    .detail(KEY_FIELD, "defaultValue")
+                    .build();
+        }
+        if (formatter == null) {
+            throw TxtExceptionFactory.config()
+                    .message("formatter cannot be null")
+                    .detail(KEY_FIELD, "formatter")
+                    .build();
+        }
+        boolean hasField = field != null;
+        boolean hasAccessor = accessor != null;
+        if (hasField == hasAccessor) {
+            throw TxtExceptionFactory.config()
+                    .message("Exactly one of field or accessor must be provided.")
+                    .build();
+        }
+    }
 
+    /**
+     * Obtiene el valor del campo desde la instancia indicada.
+     *
+     * <p>Si existe un método accesor será utilizado; en caso contrario se accederá directamente al campo.</p>
+     *
+     * @param instance instancia origen.
+     * @return valor extraído
+     * @throws com.victorrot44.txt.engine.exception.TxtStructureException si ocurre un error al obtener el valor del atributo.
+     */
     public Object extractValue(Object instance) {
+        if (instance == null) {
+            throw TxtExceptionFactory.config()
+                    .message("instance cannot be null")
+                    .detail(KEY_FIELD, "instance")
+                    .build();
+        }
         try {
             if (accessor != null) {
                 return accessor.invoke(instance);
             }
             return field.get(instance);
         } catch (IllegalAccessException | InvocationTargetException e) {
-            throw TxtExceptionFactory.fieldAccessError("Error extracting field value", fieldName, e);
+            throw TxtExceptionFactory.structure()
+                    .message("Error extracting field value")
+                    .cause(e)
+                    .detail(KEY_FIELD, fieldName)
+                    .build();
         }
     }
 

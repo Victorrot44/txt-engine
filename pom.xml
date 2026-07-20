@@ -23,6 +23,6 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
-        <exec.mainClass>main.java.com.victorrot44.txt.engine.AdeamxTxtforgeLib</exec.mainClass>
+        <exec.mainClass>com.victorrot44.txt.engine.TxtEngineLib</exec.mainClass>
     </properties>
 </project>

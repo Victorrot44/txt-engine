@@ -1,6 +1,6 @@
-package main.java.com.victorrot44.txt.engine.exception;
+package com.victorrot44.txt.engine.exception;
 
-import main.java.com.victorrot44.txt.engine.formatter.TxtValueFormatter;
+import java.util.Map;
 
 /**
  *
@@ -12,43 +12,29 @@ public final class TxtExceptionFactory {
         throw new IllegalStateException("Utility class.");
     }
     
-    public static TxtException formatterError(String message, Class<? extends TxtValueFormatter> clazz) {
-        return ExceptionBuilder.of(TxtFormatException::new)
-                .message(message)
-                .detail("formatter", clazz.getName())
-                .build();
+    // opciones o parametros invalidos.
+    public static ExceptionBuilder<TxtConfigurationException> config() {
+        return ExceptionBuilder.of(TxtConfigurationException::new);
     }
     
-    public static TxtException fieldAccessError(String message, String field, Throwable cause) {
-        return ExceptionBuilder.of(TxtStructureException::new)
-                .message(message)
-                .detail("field", field)
-                .cause(cause)
-                .build();
+    // problemas al analizar anotaciones y construir la metadata.
+    public static ExceptionBuilder<TxtMetadataException> metadata() {
+        return ExceptionBuilder.of(TxtMetadataException::new);
     }
     
-    public static TxtException accessError(String message, Throwable cause) {
-        return ExceptionBuilder.of(TxtStructureException::new)
-                .message(message)
-                .cause(cause)
-                .build();
+    // errores de reflexion al acceder a campos o metodos.
+    public static ExceptionBuilder<TxtStructureException> structure() {
+        return ExceptionBuilder.of(TxtStructureException::new);
     }
     
-    public static TxtException ioError(String filePath, Throwable cause) {
-        return ExceptionBuilder.of(TxtIOException::new)
-                .message("Error de I/O al procesar archivo")
-                .detail("file", filePath)
-                .cause(cause)
-                .build();
+    // fallos al convertir un valor java a texto.
+    public static ExceptionBuilder<TxtFormatException> format() {
+        return ExceptionBuilder.of(TxtFormatException::new);
     }
     
-    public static TxtException writerError(String filename, long row, Throwable cause) {
-        return ExceptionBuilder.of(TxtIOException::new)
-                .message("Error escribiendo en el archivo")
-                .detail("filename", filename)
-                .detail("row", row)
-                .cause(cause)
-                .build();
+    // problemas al interactuar con el sistema de archivos o el flujo de escritura.
+    public static ExceptionBuilder<TxtIOException> io() {
+        return ExceptionBuilder.of(TxtIOException::new);
     }
     
 }

@@ -1,4 +1,4 @@
-package main.java.com.victorrot44.txt.engine.exception;
+package com.victorrot44.txt.engine.exception;
 
 import java.util.Map;
 
@@ -20,7 +20,7 @@ import java.util.Map;
  * @author vrodriguezr
  * @version 1.0.0 (2026-05-15)
  * @see TxtException
- * @see IOException
+ * @see java.io.IOException
  */
 public class TxtIOException extends TxtException {
 

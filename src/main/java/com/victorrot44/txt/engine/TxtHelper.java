@@ -1,11 +1,11 @@
-package main.java.com.victorrot44.txt.engine;
+package com.victorrot44.txt.engine;
 
-import main.java.com.victorrot44.txt.engine.annotation.TxtColumn;
-import main.java.com.victorrot44.txt.engine.annotation.TxtConfig;
-import main.java.com.victorrot44.txt.engine.formatter.TxtMetadataResolver;
-import main.java.com.victorrot44.txt.engine.model.TxtClassMetadata;
-import main.java.com.victorrot44.txt.engine.model.TxtFieldMetadata;
-import java.util.Objects;
+import com.victorrot44.txt.engine.annotation.TxtColumn;
+import com.victorrot44.txt.engine.annotation.TxtConfig;
+import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
+import com.victorrot44.txt.engine.formatter.TxtMetadataResolver;
+import com.victorrot44.txt.engine.model.TxtClassMetadata;
+import com.victorrot44.txt.engine.model.TxtFieldMetadata;
 import java.util.stream.Collectors;
 
 /**
@@ -45,10 +45,15 @@ public final class TxtHelper {
      */
     public static String getHeader(Class<?> clazz) {
         TxtClassMetadata metadata = TxtMetadataResolver.resolve(clazz);
+        return getHeader(metadata);
+    }
+    
+    public static String getHeader(TxtClassMetadata metadata) {
+        String separator = String.valueOf(metadata.separator());
         return metadata.fields()
                 .stream()
                 .map(TxtFieldMetadata::header)
-                .collect(Collectors.joining(String.valueOf(metadata.separator())));
+                .collect(Collectors.joining(separator));
     }
 
     /**
@@ -58,7 +63,11 @@ public final class TxtHelper {
      * @return línea TXT
      */
     public static String toLine(Object object) {
-        Objects.requireNonNull(object);
+        if (object == null) {
+            throw TxtExceptionFactory.config()
+                    .message("object cannot be null")
+                    .build();
+        }
         TxtClassMetadata metadata = TxtMetadataResolver.resolve(object.getClass());
         return metadata.fields()
                 .stream()

@@ -1,4 +1,4 @@
-package main.java.com.victorrot44.txt.engine.exception;
+package com.victorrot44.txt.engine.exception;
 
 import java.util.Map;
 

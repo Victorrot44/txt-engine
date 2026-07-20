@@ -1,10 +1,12 @@
-package main.java.com.victorrot44.txt.engine.formatter;
+package com.victorrot44.txt.engine.formatter;
 
-import main.java.com.victorrot44.txt.engine.annotation.TxtColumn;
-import main.java.com.victorrot44.txt.engine.annotation.TxtConfig;
-import main.java.com.victorrot44.txt.engine.exception.TxtExceptionFactory;
-import main.java.com.victorrot44.txt.engine.model.TxtClassMetadata;
-import main.java.com.victorrot44.txt.engine.model.TxtFieldMetadata;
+import com.victorrot44.txt.engine.annotation.TxtColumn;
+import com.victorrot44.txt.engine.annotation.TxtConfig;
+import com.victorrot44.txt.engine.exception.ExceptionBuilder;
+import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
+import com.victorrot44.txt.engine.exception.TxtMetadataException;
+import com.victorrot44.txt.engine.model.TxtClassMetadata;
+import com.victorrot44.txt.engine.model.TxtFieldMetadata;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -43,6 +45,10 @@ public final class TxtMetadataResolver {
     
     private static final Map<Class<? extends TxtValueFormatter>, TxtValueFormatter> FORMATTER_CACHE = new ConcurrentHashMap<>();
     
+    private static final char DEFAULT_SEPERATOR = '|';
+    private static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
+    private static final String DEFAULT_LINE_SEPARATOR = System.lineSeparator();
+    
     private TxtMetadataResolver() {
         throw new IllegalStateException("Utility class");
     }
@@ -76,13 +82,14 @@ public final class TxtMetadataResolver {
      */
     private static TxtClassMetadata buildMetadata(Class<?> clazz) {
         TxtConfig config = clazz.getAnnotation(TxtConfig.class);
-        char separator = config != null ? config.separator() : '|';
+        char separator = config != null ? config.separator() : DEFAULT_SEPERATOR;
         boolean showHeader = config == null || config.showHeader();
-        String filename = config != null ? config.filename() : "";
-        Charset charsert = config != null ? config.encoding().getCharset() : StandardCharsets.UTF_8;
-        String lineSeparator = config != null ? config.lineSeparator() : "\n";
+        Charset charset = config != null ? config.encoding().getCharset() : DEFAULT_CHARSET;
+        String lineSeparator = config != null ? config.lineSeparator().value() : DEFAULT_LINE_SEPARATOR;
         List<TxtFieldMetadata> fields = resolveFields(clazz);
-        return new TxtClassMetadata(separator, showHeader, charsert, filename, lineSeparator, fields);
+        validateFields(clazz, fields);
+        validateOrders(fields);
+        return new TxtClassMetadata(separator, showHeader, charset, lineSeparator, fields);
     }
     
     private static List<TxtFieldMetadata> resolveFields(Class<?> clazz) {
@@ -103,13 +110,17 @@ public final class TxtMetadataResolver {
         return Arrays.stream(clazz.getDeclaredFields())
                 .filter(f -> f.isAnnotationPresent(TxtColumn.class))
                 .sorted(Comparator.comparingInt(f -> f.getAnnotation(TxtColumn.class).order()))
-                .map(f -> buildPojoFieldMetadata(clazz, f))
+                .map(f -> buildPojoFieldMetadata(f))
                 .toList();
     }
     
-    private static TxtFieldMetadata buildPojoFieldMetadata(Class<?> clazz, Field field) {
-        if (!field.trySetAccessible()) 
-            throw TxtExceptionFactory.fieldAccessError("Cannot acccess field", field.getName(), null);
+    private static TxtFieldMetadata buildPojoFieldMetadata(Field field) {
+        if (!field.trySetAccessible()) {
+            throw TxtExceptionFactory.structure()
+                    .message("Cannot access field")
+                    .detail("field", field.getName())
+                    .build();
+        }
         TxtColumn annotation = field.getAnnotation(TxtColumn.class);
         return buildMetadata(field.getName(), annotation, field, null);
     }
@@ -121,7 +132,11 @@ public final class TxtMetadataResolver {
             Method accessor = recordComponent.getAccessor();
             return buildMetadata(recordComponent.getName(), annotation, field, accessor);
         } catch (NoSuchFieldException | SecurityException e) {
-            throw TxtExceptionFactory.fieldAccessError("Record field not found", recordComponent.getName(), e);
+            throw TxtExceptionFactory.structure()
+                    .message("Record field not found")
+                    .detail("field", recordComponent.getName())
+                    .cause(e)
+                    .build();
         }
     }
     
@@ -152,7 +167,11 @@ public final class TxtMetadataResolver {
         try {
             return clazz.getDeclaredConstructor().newInstance();
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException | NoSuchMethodException e) {
-            throw TxtExceptionFactory.formatterError("Error creating formatter", clazz);
+            throw TxtExceptionFactory.format()
+                    .message("Error creating formatter")
+                    .detail("formatter", clazz.getName())
+                    .cause(e)
+                    .build();
         }
     }
 
@@ -161,12 +180,27 @@ public final class TxtMetadataResolver {
         for (TxtFieldMetadata field : fields) {
             int order = field.order();
             if (order < 0) {
-                throw new IllegalArgumentException("Negative order not allowed: " + order);
+                throw TxtExceptionFactory.metadata()
+                        .message("Negative order not allowerd.")
+                        .detail("orden", order)
+                        .build();
             }
             
             if (!used.add(order) && order != Integer.MAX_VALUE) {
-                throw new IllegalArgumentException("Duplicate order detected: " + order);
+                throw TxtExceptionFactory.metadata()
+                        .message("Duplicate order detected.")
+                        .detail("orden", order)
+                        .build();
             }
+        }
+    }
+    
+    private static void validateFields(Class<?> clazz, List<TxtFieldMetadata> fields) {
+        if (fields.isEmpty()) {
+            throw TxtExceptionFactory.metadata()
+                    .message("No exportable fields found.")
+                    .detail("class", clazz.getName())
+                    .build();
         }
     }
     
