@@ -32,14 +32,23 @@ public class DefaultTxtFormatter extends AbstractTxtFormatter {
     
     /**
      * Caché global e hilo-seguro encargado de almacenar y reutilizar los formateadores
-     * de la API de tiempo moderna basadaos en patrones de texto.
+     * de la API de tiempo moderna basados en patrones de texto.
      */
     private static final Map<String, DateTimeFormatter> DATE_TIME_FORMATTERS_CACHE = new ConcurrentHashMap<>();
-    
+    /**
+     * Caché global e hilo-seguro encargado de almacenar y reutilizar los formateadores 
+     * de la API de fecha moderna basados en patrones de texto.
+     */
     private static final Map<String,  ThreadLocal<SimpleDateFormat>> SIMPLE_DATE_FORMATTERS_CACHE = new ConcurrentHashMap<>();
-    
+    /**
+     * Caché global e hilo-seguro encargado de almacenar y reutilizar los formateadores 
+     * de la API de numero moderna basados en patrones de texto.
+     */
     private static final Map<String, ThreadLocal<DecimalFormat>> DECIMAL_FORMATTERS_CACHE = new ConcurrentHashMap<>();
-    
+    /**
+     * Formato por defecto de la fecha y hora.
+     * por default es yyyy-MM-dd HH:mm:ss
+     */
     private static final String DEFAULT_DATE_PATTERN = "yyyy-MM-dd HH:mm:ss";
     
     /**
@@ -120,6 +129,12 @@ public class DefaultTxtFormatter extends AbstractTxtFormatter {
                 : localDateTime.toString();
     }
     
+    /**
+     * Formatea cualquier {@link LocalDate} y {@link LocalDateTime}.
+     * 
+     * @param pattern el patrón de formato de fecha/hora.
+     * @return la fecha formateda mediante {@link DateTimeFormatter} si el patrón existe.
+     */
     private static DateTimeFormatter formatter(String pattern) {
         return DATE_TIME_FORMATTERS_CACHE.computeIfAbsent(pattern, DateTimeFormatter::ofPattern);
     }

@@ -2,9 +2,10 @@ package com.victorrot44.txt.engine.formatter;
 
 import com.victorrot44.txt.engine.annotation.TxtColumn;
 import com.victorrot44.txt.engine.annotation.TxtConfig;
-import com.victorrot44.txt.engine.exception.ExceptionBuilder;
 import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
+import com.victorrot44.txt.engine.exception.TxtFormatException;
 import com.victorrot44.txt.engine.exception.TxtMetadataException;
+import com.victorrot44.txt.engine.exception.TxtStructureException;
 import com.victorrot44.txt.engine.model.TxtClassMetadata;
 import com.victorrot44.txt.engine.model.TxtFieldMetadata;
 import java.lang.reflect.Field;
@@ -22,13 +23,22 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Clase de utilidad encargada de resolver y construir la metadata estructural de 
- * clases o records de Java anotados para el procesamiento de archivos TXT.
- * 
- * <p>Utiliza la API de Reflexión ({@code java.lang.reflect}) para inspeccionar las anotaciones
- * a nivel de clase ({@code TxtConfig}) y a nivel de atributos ({@code TxtColumn}). Además, 
- * implementa un mecanismo de caché centralizado mediante {@link ConcurrentHashMap} para evitar 
- * el impacto en rendimiento que conlleva procesar repetidamente la misma estructura de clase.</p>
+ * Resuelve y construye la metadata necesaria para escribir clases anotadas
+ * mediante {@code TxtWriter}.
+ *
+ * <p>La metadata generada se almacena en una caché interna para evitar
+ * realizar múltiples análisis por reflexión sobre una misma clase.</p>
+ *
+ * <p>El proceso de resolución incluye:</p>
+ * <ul>
+ *     <li>Lectura de la anotación {@link TxtConfig}.</li>
+ *     <li>Obtención de los campos anotados con {@link TxtColumn}.</li>
+ *     <li>Validación de la configuración.</li>
+ *     <li>Creación de la metadata de cada columna.</li>
+ *     <li>Instanciación y reutilización de los formateadores.</li>
+ * </ul>
+ *
+ * <p>Esta clase es segura para ser utilizada concurrentemente.</p>
  * 
  * @author vrodriguezr
  * @version 1.0.0 (2026-05-15)
@@ -39,14 +49,20 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class TxtMetadataResolver {
 
     /**
-     * Cache hilo-segura que almacena los metadatos ya resueltos indexados por su clase correspondiente.
+     * Cache hilo-segura que almacena los metadatos ya resueltos indexados por 
+     * su clase correspondiente.
      */
     private static final Map<Class<?>, TxtClassMetadata> CACHE = new ConcurrentHashMap<>();
-    
+    /**
+     * Cache hilo-seguro que almacena los formatter ya resueltos indezados por su 
+     * clase correspondiente.
+     */
     private static final Map<Class<? extends TxtValueFormatter>, TxtValueFormatter> FORMATTER_CACHE = new ConcurrentHashMap<>();
-    
-    private static final char DEFAULT_SEPERATOR = '|';
+    // Valor por defecto del separador({@code |}).
+    private static final char DEFAULT_SEPARATOR = '|';
+    // Valor por defecto de charset({@code UTF 8}).
     private static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
+    // Valor por defecto del separador de linea predeterminado del sistema operativo.
     private static final String DEFAULT_LINE_SEPARATOR = System.lineSeparator();
     
     private TxtMetadataResolver() {
@@ -82,7 +98,7 @@ public final class TxtMetadataResolver {
      */
     private static TxtClassMetadata buildMetadata(Class<?> clazz) {
         TxtConfig config = clazz.getAnnotation(TxtConfig.class);
-        char separator = config != null ? config.separator() : DEFAULT_SEPERATOR;
+        char separator = config != null ? config.separator() : DEFAULT_SEPARATOR;
         boolean showHeader = config == null || config.showHeader();
         Charset charset = config != null ? config.encoding().getCharset() : DEFAULT_CHARSET;
         String lineSeparator = config != null ? config.lineSeparator().value() : DEFAULT_LINE_SEPARATOR;
@@ -92,20 +108,41 @@ public final class TxtMetadataResolver {
         return new TxtClassMetadata(separator, showHeader, charset, lineSeparator, fields);
     }
     
+    /**
+     * Resuelve la metadata de los atributos exportables de la clase.
+     * 
+     * <p>Dependiendo del tipo de clase, delega el procesamiento a la estrategia 
+     * correspondiente para records o clases tradicionales.</p>
+     * 
+     * @param clazz clase a analizar.
+     * @return lista ordenada de columnas exportables.
+     */
     private static List<TxtFieldMetadata> resolveFields(Class<?> clazz) {
         if (clazz.isRecord())
             return resolveRecordFields(clazz);
         return resolvePojoFields(clazz);
     }
     
+    /**
+     * Obtiene la metadata de las columnas definidas en un record.
+     * 
+     * @param clazz record a analizar.
+     * @return lista de columnas ordenadas según su propiedad {@code order}.
+     */
     private static List<TxtFieldMetadata> resolveRecordFields(Class<?> clazz) {
         return Arrays.stream(clazz.getRecordComponents())
                 .filter(r -> r.isAnnotationPresent(TxtColumn.class))
                 .sorted(Comparator.comparingInt(r -> r.getAnnotation(TxtColumn.class).order()))
-                .map(r -> buildRecodFieldMetadata(clazz, r))
+                .map(r -> buildRecordFieldMetadata(clazz, r))
                 .toList();
     }
     
+    /**
+     * Obtiene la metadata de las columnas definidas en un record.
+     * 
+     * @param clazz record a analizar.
+     * @return lista de columnas ordenadas según su propiedad {@code order}.
+     */
     private static List<TxtFieldMetadata> resolvePojoFields(Class<?> clazz) {
         return Arrays.stream(clazz.getDeclaredFields())
                 .filter(f -> f.isAnnotationPresent(TxtColumn.class))
@@ -114,6 +151,12 @@ public final class TxtMetadataResolver {
                 .toList();
     }
     
+    /**
+     * Construye la metadata correspodiente a un campo de una clase.
+     * @param field campo anotado.
+     * @return metadata del campo.
+     * @throws TxtStructureException si el campo no puede hacerse accesible.
+     */
     private static TxtFieldMetadata buildPojoFieldMetadata(Field field) {
         if (!field.trySetAccessible()) {
             throw TxtExceptionFactory.structure()
@@ -125,7 +168,15 @@ public final class TxtMetadataResolver {
         return buildMetadata(field.getName(), annotation, field, null);
     }
     
-    private static TxtFieldMetadata buildRecodFieldMetadata(Class<?> clazz, RecordComponent recordComponent) {
+    /**
+     * Construye la metadata correspondiente a un componete de un record.
+     * 
+     * @param clazz           record propietario.
+     * @param recordComponent componente del record.
+     * @return metadata del componente.
+     * @throws TxtStructureException si el componente no puede resolverse.
+     */
+    private static TxtFieldMetadata buildRecordFieldMetadata(Class<?> clazz, RecordComponent recordComponent) {
         try {
             TxtColumn annotation = recordComponent.getAnnotation(TxtColumn.class);
             Field field = clazz.getDeclaredField(recordComponent.getName());
@@ -140,6 +191,15 @@ public final class TxtMetadataResolver {
         }
     }
     
+    /**
+     * Construye la metadata de una columna.
+     * 
+     * @param fieldname  nombre del atributo.
+     * @param annotation anotación {@link TxtColumn}.
+     * @param field      campo asociado.
+     * @param accessor   método accesor asociado.
+     * @return metadata de la columna.
+     */
     private static TxtFieldMetadata buildMetadata(String fieldname, TxtColumn annotation, Field field, Method accessor) {
         String header = annotation.title().isBlank()
                         ? fieldname.toUpperCase()
@@ -159,10 +219,26 @@ public final class TxtMetadataResolver {
         );
     }
     
+    /**
+     * Obtiene una instancia del formateador indicando.
+     * 
+     * <p>Las instancias se reutilizan mediante una caché para evitar crear mútiples
+     * objectos del mismo tipo.</p>
+     * 
+     * @param clazz clase del formateador.
+     * @return instancia reutilizable del formateador.
+     */
     private static TxtValueFormatter resolveFormatter(Class<? extends TxtValueFormatter> clazz) {
         return FORMATTER_CACHE.computeIfAbsent(clazz, TxtMetadataResolver::instantiateFormatter);
     }
 
+    /**
+     * Crea una nueva instancia del formateador indicado.
+     * 
+     * @param clazz clase del formateador.
+     * @return instancia creada.
+     * @throws TxtFormatException si el formateador no puede instanciarse.
+     */
     private static TxtValueFormatter instantiateFormatter(Class<? extends TxtValueFormatter> clazz) {
         try {
             return clazz.getDeclaredConstructor().newInstance();
@@ -175,26 +251,42 @@ public final class TxtMetadataResolver {
         }
     }
 
+    /**
+     * Valida que el orden de las columnas sean consistente.
+     * 
+     * <p>No se permiten órdenes negativas ni valores duplicados, excepto {@link Integer#MAX_VALUE}, 
+     * el cual puede utilizarse para indicar el último lugar.</p>
+     * 
+     * @param fields columnas a validar.
+     * @throws TxtMetadataException si el orden de las columas es negativo o hay duplicados.
+     */
     private static void validateOrders(List<TxtFieldMetadata> fields) {
         Set<Integer> used = new HashSet<>();
         for (TxtFieldMetadata field : fields) {
             int order = field.order();
             if (order < 0) {
                 throw TxtExceptionFactory.metadata()
-                        .message("Negative order not allowerd.")
-                        .detail("orden", order)
+                        .message("Negative order is not allowerd.")
+                        .detail("order", order)
                         .build();
             }
             
             if (!used.add(order) && order != Integer.MAX_VALUE) {
                 throw TxtExceptionFactory.metadata()
                         .message("Duplicate order detected.")
-                        .detail("orden", order)
+                        .detail("order", order)
                         .build();
             }
         }
     }
     
+    /**
+     * Verifica que la clase contenga al menos una columna exportable.
+     * 
+     * @param clazz  clase analizada.
+     * @param fields columnas encontradas.
+     * @throws TxtMetadataException en caso de que la lista de campos este vacía.
+     */
     private static void validateFields(Class<?> clazz, List<TxtFieldMetadata> fields) {
         if (fields.isEmpty()) {
             throw TxtExceptionFactory.metadata()
