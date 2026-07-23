@@ -1,8 +1,8 @@
 package com.victorrot44.txt.engine;
 
-import com.victorrot44.txt.engine.annotation.TxtConfig;
 import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
-import com.victorrot44.txt.engine.model.TxtWriteMode;
+import com.victorrot44.txt.engine.formatter.TxtMetadataResolver;
+import com.victorrot44.txt.engine.model.TxtClassMetadata;
 import com.victorrot44.txt.engine.model.TxtWriteResult;
 import com.victorrot44.txt.engine.model.TxtWriterOptions;
 import java.io.BufferedWriter;
@@ -10,10 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
-import java.io.UncheckedIOException;
-import java.nio.charset.Charset;
 import java.nio.file.Files;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,7 +22,38 @@ import java.util.stream.Stream;
  *
  * @author vrodriguezr
  */
-public class TxtWriter {
+public final class TxtWriter {
+    
+    private final TxtWriterOptions options;
+    
+    public TxtWriter() {
+        this(TxtWriterOptions.fromDefault());
+    }
+    
+    public TxtWriter(TxtWriterOptions options) {
+        this.options = Objects.requireNonNull(options, "options cannot be null.");
+    }
+    
+    public static final class TxtWriterBuilder {
+        
+        private TxtWriterOptions options = TxtWriterOptions.fromDefault();
+        
+        private TxtWriterBuilder(){}
+        
+        public TxtWriterBuilder options(TxtWriterOptions options) {
+            this.options = Objects.requireNonNull(options, "options cannot be null.");
+            return this;
+        }
+        
+        public TxtWriter build() {
+            return new TxtWriter(options);
+        }
+        
+    }
+    
+    public static TxtWriterBuilder builder() {
+        return new TxtWriterBuilder();
+    }
     
     /**
      * Escribe una colección completa a un archivo.
@@ -38,44 +66,25 @@ public class TxtWriter {
     public <T> TxtWriteResult write(Iterable<T> data, Path path) {
         Objects.requireNonNull(data);
         Objects.requireNonNull(path);
-
         Iterator<T> iterator = data.iterator();
-
         if (!iterator.hasNext()) {
             return TxtWriteResult.empty(path);
         }
-
         T first = iterator.next();
-        Class<?> clazz = first.getClass();
-        TxtConfig config = clazz.getAnnotation(TxtConfig.class);
-        TxtWriterOptions options = TxtWriterOptions.fromDefault();
-
-        long rows = 0;
+        TxtClassMetadata metadata = TxtMetadataResolver.resolve(first.getClass());
         try {
-            boolean writeHeader = shouldWriteHeader(path, options);
-            createDirectories(path, options);
-            OpenOption[] openOptions = resolveOpenOptions(options);
-            Instant start = Instant.now();
-            try (BufferedWriter writer = Files.newBufferedWriter(path,resolveCharset(config),openOptions)) {
-                if (writeHeader && canWriteHeader(config)) {
-                    writer.write(TxtHelper.getHeader(clazz));
-                    writer.write(resolveLineSeparator(config));
-                }
-                
-                rows += writeContent(iterator, first, writer, config);
-                
-                if (options.autoFlush()) {
-                    writer.flush();
-                }
-            }
-
-            Instant end = Instant.now();
-            long bytes = Files.size(path);
-            return new TxtWriteResult(rows,bytes,Duration.between(start, end),path);
+            createDirectories(path);
         } catch (IOException ex) {
             throw TxtExceptionFactory.io()
-                    .message(resolverFilename(config, path))
-                    .detail("rows", rows)
+                    .message(ex.getMessage())
+                    .cause(ex)
+                    .build();
+        }
+        try (BufferedWriter writer = Files.newBufferedWriter(path, metadata.charset(), options.writeMode().options())) {
+            return doWrite(iterator, first, metadata, writer, path);
+        } catch (IOException ex) {
+            throw TxtExceptionFactory.io()
+                    .message(ex.getMessage())
                     .cause(ex)
                     .build();
         }
@@ -103,46 +112,38 @@ public class TxtWriter {
     public <T> TxtWriteResult write(Iterable<T> data, OutputStream outputStream) {
         Objects.requireNonNull(data);
         Objects.requireNonNull(outputStream);
-
         Iterator<T> iterator = data.iterator();
-
         if (!iterator.hasNext()) {
             return TxtWriteResult.empty(null);
         }
-
         T first = iterator.next();
-        Class<?> clazz = first.getClass();
-        TxtConfig config = clazz.getAnnotation(TxtConfig.class);
-        TxtWriterOptions options = TxtWriterOptions.fromDefault();
-
-        long rows = 0;
-        Instant start = Instant.now();
-        Integer bufferSize = Integer.valueOf(String.valueOf(options.bufferSize()));
-        try (BufferedWriter writer = new BufferedWriter(
-                new OutputStreamWriter(outputStream, resolveCharset(config)), bufferSize)
-                ) {
-            if (canWriteHeader(config)) {
-                writer.write(TxtHelper.getHeader(clazz));
-                writer.write(resolveLineSeparator(config));
-            }
-            
-            rows += writeContent(iterator, first, writer, config);
-
-            if (options.autoFlush()) {
-                writer.flush();
-            }
-            
-            Instant end = Instant.now();
-            return new TxtWriteResult(rows, -1, Duration.between(start, end), null);
+        TxtClassMetadata metadata = TxtMetadataResolver.resolve(first.getClass());
+        int bufferSize = Math.toIntExact(options.bufferSize());
+        try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, metadata.charset()), bufferSize)) {
+            return doWrite(iterator, first, metadata, writer, null);
         } catch (IOException ex) {
             throw TxtExceptionFactory.io()
-                    .message(resolverFilename(config, null))
-                    .detail("rows", rows)
+                    .message(ex.getMessage())
                     .cause(ex)
                     .build();
         }
     }
-
+    
+    private <T> TxtWriteResult doWrite(Iterator<T> iterator, T first, TxtClassMetadata metadata, BufferedWriter writer, Path output) throws IOException{
+        Instant start = Instant.now();
+        if (metadata.showHeader()) {
+            writer.write(TxtHelper.getHeader(metadata));
+            writer.write(options.lineSeparator().value());
+        }
+        long rows = writeContent(iterator, first, writer, metadata);
+        if (options.autoFlush()) {
+            writer.flush();
+        }
+        Instant end = Instant.now();
+        long bytes = output == null ? -1 : Files.size(output);
+        return new TxtWriteResult(rows, bytes, Duration.between(start, end), output);
+    }
+    
     /**
      * Genera el TXT como arreglo de bytes.
      * <p><i>Nota: Usar {@link #writeAsBytes(java.lang.Iterable)} solo para archivos pequeños.</i></p>
@@ -155,18 +156,20 @@ public class TxtWriter {
             write(data, baos);
             return baos.toByteArray();
         } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
+            throw TxtExceptionFactory.io()
+                    .message(ex.getMessage())
+                    .cause(ex)
+                    .build();
         }
     }
     
-    private <T> long writeContent(Iterator<T> iterator, T first, BufferedWriter writer, TxtConfig config) throws IOException {
-        long rows = 0;
-        writer.write(TxtHelper.toLine(first));
-        writer.write(resolveLineSeparator(config));
-        rows++;
+    private <T> long writeContent(Iterator<T> iterator, T first, BufferedWriter writer, TxtClassMetadata metadata) throws IOException {
+        writer.write(TxtHelper.toLine(first, metadata));
+        writer.write(options.lineSeparator().value());
+        long rows = 1;
         while (iterator.hasNext()) {
-            writer.write(TxtHelper.toLine(iterator.next()));
-            writer.write(resolveLineSeparator(config));
+            writer.write(TxtHelper.toLine(iterator.next(), metadata));
+            writer.write(options.lineSeparator().value());
             rows++;
         }
         return rows;
@@ -175,7 +178,7 @@ public class TxtWriter {
     /**
      * Crea directorios automáticamente.
      */
-    private void createDirectories(Path path, TxtWriterOptions options) throws IOException {
+    private void createDirectories(Path path) throws IOException {
         if (!options.createDirectories()) {
             return;
         }
@@ -185,50 +188,6 @@ public class TxtWriter {
         if (parent != null) {
             Files.createDirectories(parent);
         }
-    }
-
-    /**
-     * Determina si debe escribirse el encabezado.
-     */
-    private boolean shouldWriteHeader(Path path, TxtWriterOptions options) throws IOException {
-        if (!options.writeHeader()) {
-            return false;
-        }
-        if (options.writeMode() == TxtWriteMode.APPEND) {
-            return true;
-        }
-        return Files.notExists(path) || Files.size(path) == 0;
-    }
-    
-    private String resolveLineSeparator(TxtConfig config) {
-        if (config == null)
-            return System.lineSeparator();
-        return config.lineSeparator().value();
-    }
-    
-    private String resolverFilename(TxtConfig config, Path path) {
-        return (path != null) ? path.getFileName().toString() :  "unknown.txt";
-    }
-
-    /**
-     * Resuelve charset configurado.
-     */
-    private Charset resolveCharset(TxtConfig config) {
-        if (config == null) {
-            return Charset.defaultCharset();
-        }
-        return config.encoding().getCharset();
-    }
-
-    /**
-     * Resuelve opciones de apertura.
-     */
-    private OpenOption[] resolveOpenOptions(TxtWriterOptions options) {
-        return options.writeMode().options();
-    }
-    
-    private boolean canWriteHeader(TxtConfig config) {
-        return config == null || config.showHeader();
     }
     
 }

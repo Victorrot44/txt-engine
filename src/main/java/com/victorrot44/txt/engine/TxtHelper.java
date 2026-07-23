@@ -69,9 +69,25 @@ public final class TxtHelper {
                     .build();
         }
         TxtClassMetadata metadata = TxtMetadataResolver.resolve(object.getClass());
+        return toLine(object, metadata);
+    }
+    
+    /**
+     * Convierte un objecto a línea TXT.
+     * 
+     * @param object   objeto origen.
+     * @param metadata 
+     * @return línea de texto.
+     */
+    public static String toLine(Object object, TxtClassMetadata metadata) {
+        if (object == null) {
+            throw TxtExceptionFactory.config()
+                    .message("object cannot be null")
+                    .build();
+        }
         return metadata.fields()
                 .stream()
-                .map(field -> formatField(field,object))
+                .map(field -> formatField(field, object))
                 .collect(Collectors.joining(String.valueOf(metadata.separator())));
     }
 

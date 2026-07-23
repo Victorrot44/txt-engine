@@ -4,7 +4,6 @@ import com.victorrot44.txt.engine.exception.TxtConfigurationException;
 import com.victorrot44.txt.engine.exception.TxtExceptionFactory;
 import com.victorrot44.txt.engine.exception.TxtMetadataException;
 import com.victorrot44.txt.engine.formatter.TxtValueFormatter;
-import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -67,13 +66,6 @@ public record TxtFieldMetadata(
         required(pattern, "pattern");
         required(defaultValue, "defaultValue");
         required(formatter, "formatter");
-        boolean hasField = field != null;
-        boolean hasAccessor = accessor != null;
-        if (hasField == hasAccessor) {
-            throw TxtExceptionFactory.config()
-                    .message("Exactly one access strategy must be provided: field or accessor.")
-                    .build();
-        }
     }
     
     /**
