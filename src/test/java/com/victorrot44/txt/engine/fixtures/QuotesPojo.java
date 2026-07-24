@@ -9,6 +9,7 @@ import java.time.LocalDate;
  *
  * @author vrodriguezr
  */
+@TxtConfig
 public class QuotesPojo {
     
     @TxtColumn(order = 0)

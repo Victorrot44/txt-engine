@@ -16,7 +16,7 @@ public class ClientPojo {
     @TxtColumn
     private String email;
     
-    @TxtColumn(title = "TELÉFONO")
+    @TxtColumn(title = "TELÉFONO", formatter = PhoneFormatter.class)
     private String phone;
 
     public ClientPojo() {
